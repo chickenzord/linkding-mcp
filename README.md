@@ -13,7 +13,8 @@ A Model Context Protocol (MCP) server that provides seamless integration with [L
 
 - 🔍 **Search Bookmarks** - Find bookmarks by query with customizable limits
 - ➕ **Create Bookmarks** - Add new bookmarks with titles, descriptions, and tags
-- 🏷️ **Manage Tags** - Retrieve and work with your bookmark tags
+- ✏️ **Manage Bookmarks** - Look up, update, archive, and delete bookmarks
+- 🏷️ **Manage Tags** - List, create, and delete tags
 - 🚀 **Dual Mode Support** - Run via stdio (MCP standard) or HTTP server
 - 🐳 **Docker Ready** - Multi-stage Alpine-based container
 - 🔒 **Secure** - Runs as non-root user with minimal dependencies
@@ -26,6 +27,16 @@ Search through your Linkding bookmarks.
 **Parameters:**
 - `query` (string, optional): Search phrase to filter bookmarks
 - `limit` (number, optional): Maximum results to return (default: 20)
+- `offset` (number, optional): Number of results to skip, for pagination (default: 0)
+- `archived` (boolean, optional): Search archived bookmarks instead of active ones
+- `bundle_id` (number, optional): Only return bookmarks matched by this bundle
+- `added_since` / `modified_since` (string, optional): ISO 8601 date, e.g. `2025-01-01T00:00:00Z`
+
+### `get_bookmark`
+Get a single bookmark by `id`.
+
+### `check_url`
+Check whether a `url` is already bookmarked. Also returns the title and description of the website and the tags that Linkding would add automatically.
 
 ### `create_bookmark` 
 Create a new bookmark in Linkding.
@@ -35,12 +46,41 @@ Create a new bookmark in Linkding.
 - `title` (string, optional): Title for the bookmark
 - `description` (string, optional): Description of the bookmark  
 - `tags` (array of strings, optional): Tags to associate with the bookmark
+- `notes` (string, optional): Personal notes
+- `unread`, `shared`, `archived` (boolean, optional): State of the new bookmark
+
+If the URL is already bookmarked, Linkding updates the existing bookmark.
+
+### `update_bookmark`
+Update a bookmark. Parameters that are not provided are left unchanged.
+
+**Parameters:**
+- `id` (number, required): ID of the bookmark
+- `url`, `title`, `description`, `notes` (string, optional): New values
+- `tags` (array of strings, optional): Replaces all existing tags, an empty list removes them
+- `unread`, `shared` (boolean, optional): New state
+
+### `archive_bookmark` / `unarchive_bookmark`
+Move a bookmark to the archive or back, by `id`.
+
+### `delete_bookmark`
+Permanently delete a bookmark by `id`.
 
 ### `get_tags`
 Retrieve available tags from Linkding.
 
 **Parameters:**
 - `limit` (number, optional): Maximum number of tags to return (default: 50)
+- `offset` (number, optional): Number of tags to skip, for pagination (default: 0)
+
+### `create_tag`
+Create a tag with the given `name`.
+
+### `delete_tag`
+Permanently delete a tag by `id` and remove it from all bookmarks.
+
+### `get_bundles`
+Retrieve bundles (saved searches), to be used as `bundle_id` in `search_bookmarks`. Supports `limit` (default: 50) and `offset`.
 
 ## Installation
 
@@ -65,6 +105,7 @@ docker run --rm -i \
 docker run --rm -p 8080:8080 \
   -e LINKDING_URL="https://your-linkding.example.com" \
   -e LINKDING_API_TOKEN="your-api-token" \
+  -e MCP_AUTH_TOKEN="your-random-secret" \
   -e BIND_ADDR=":8080" \
   ghcr.io/chickenzord/linkding-mcp:latest http
 ```
@@ -103,6 +144,15 @@ go build -o linkding-mcp ./cmd/linkding-mcp
 - `LINKDING_URL` (required): Your Linkding instance URL
 - `LINKDING_API_TOKEN` (required): API token from your Linkding admin panel
 - `BIND_ADDR` (optional): HTTP server bind address (default: ":8080")
+- `MCP_AUTH_TOKEN` (optional, HTTP mode only): Bearer token that clients must send. Strongly recommended, see [Securing HTTP mode](#securing-http-mode)
+
+### Securing HTTP mode
+
+The server uses your Linkding API token for every request. Without `MCP_AUTH_TOKEN`, anyone who can reach the HTTP port can read, change, and delete bookmarks.
+
+- Set `MCP_AUTH_TOKEN` to a random value, e.g. from `openssl rand -hex 32`. Clients then have to send `Authorization: Bearer <token>`.
+- Use TLS (e.g. a reverse proxy) when the server is reachable over a network.
+- For local use, bind to `127.0.0.1:8080`. Requests arriving on a loopback address must then have a loopback `Host` header, so a reverse proxy on the same host has to rewrite it.
 
 ### Getting Your Linkding API Token
 
@@ -234,6 +284,7 @@ services:
     environment:
       - LINKDING_URL=https://your-linkding.example.com
       - LINKDING_API_TOKEN=your-api-token
+      - MCP_AUTH_TOKEN=your-random-secret
       - BIND_ADDR=:8080
     ports:
       - "8080:8080"
@@ -242,10 +293,7 @@ services:
 
 ## API Reference
 
-The HTTP mode exposes MCP endpoints at:
-- `POST /mcp/v1/initialize` - Initialize MCP session
-- `POST /mcp/v1/tools/list` - List available tools  
-- `POST /mcp/v1/tools/call` - Call a tool
+HTTP mode serves the MCP streamable HTTP transport. There is a single endpoint which answers on any path, e.g. `http://localhost:8080/`. The MCP method (`initialize`, `tools/list`, `tools/call`, ...) is part of the JSON-RPC request body, not of the URL.
 
 See the [MCP specification](https://spec.modelcontextprotocol.io/) for detailed API documentation.
 
@@ -258,14 +306,6 @@ See the [MCP specification](https://spec.modelcontextprotocol.io/) for detailed 
 **Connection Error**: Ensure your `LINKDING_URL` is accessible and includes the protocol (https://).
 
 **Permission Denied**: If running Docker, ensure the container can access your Linkding instance (check firewalls/networks).
-
-### Debug Mode
-
-Set `LINKDING_DEBUG=true` for verbose logging:
-
-```bash
-LINKDING_DEBUG=true linkding-mcp stdio
-```
 
 ### Logs
 

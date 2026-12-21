@@ -17,12 +17,18 @@ type MCPServer struct {
 	mcpServer      *mcpsdk.Server
 }
 
-func (s *MCPServer) RunHTTP(ctx context.Context, bindAddress string) error {
-	httpHandler := mcpsdk.NewStreamableHTTPHandler(func(r *http.Request) *mcpsdk.Server {
+// RunHTTP serves MCP over streamable HTTP. If authToken is not empty, clients
+// must send it as a bearer token.
+func (s *MCPServer) RunHTTP(ctx context.Context, bindAddress, authToken string) error {
+	return http.ListenAndServe(bindAddress, s.httpHandler(authToken))
+}
+
+func (s *MCPServer) httpHandler(authToken string) http.Handler {
+	mcpHandler := mcpsdk.NewStreamableHTTPHandler(func(r *http.Request) *mcpsdk.Server {
 		return s.mcpServer
 	}, nil)
 
-	return http.ListenAndServe(bindAddress, httpHandler)
+	return requireBearerToken(authToken, mcpHandler)
 }
 
 func (s *MCPServer) RunStdio(ctx context.Context) error {
@@ -31,11 +37,21 @@ func (s *MCPServer) RunStdio(ctx context.Context) error {
 
 func (s *MCPServer) handleSearchBookmarks(ctx context.Context, req *mcpsdk.CallToolRequest, args SearchBookmarksArgs) (*mcpsdk.CallToolResult, any, error) {
 	limit := args.Limit
-	if limit == 0 {
+	if limit <= 0 {
 		limit = 20
 	}
 
-	bookmarks, err := s.linkdingClient.GetBookmarks(ctx, limit, 0, args.Query)
+	offset := max(args.Offset, 0)
+
+	bookmarks, err := s.linkdingClient.ListBookmarks(ctx, linkding.ListBookmarksOptions{
+		Query:         args.Query,
+		Limit:         limit,
+		Offset:        offset,
+		Archived:      args.Archived,
+		BundleID:      args.BundleID,
+		AddedSince:    args.AddedSince,
+		ModifiedSince: args.ModifiedSince,
+	})
 	if err != nil {
 		return &mcpsdk.CallToolResult{
 			Content: []mcpsdk.Content{
@@ -47,19 +63,9 @@ func (s *MCPServer) handleSearchBookmarks(ctx context.Context, req *mcpsdk.CallT
 		}, nil, nil
 	}
 
-	result := fmt.Sprintf("Found %d bookmarks:\n\n", len(bookmarks.Results))
+	result := pageSummary("bookmarks", offset, len(bookmarks.Results), bookmarks.Count, bookmarks.Next != nil)
 	for _, bookmark := range bookmarks.Results {
-		result += fmt.Sprintf("• **%s**\n  URL: %s\n", bookmark.Title, bookmark.URL)
-
-		if bookmark.Description != "" {
-			result += fmt.Sprintf("  Description: %s\n", bookmark.Description)
-		}
-
-		if len(bookmark.TagNames) > 0 {
-			result += fmt.Sprintf("  Tags: %v\n", bookmark.TagNames)
-		}
-
-		result += "\n"
+		result += formatBookmark(&bookmark) + "\n"
 	}
 
 	return &mcpsdk.CallToolResult{
@@ -88,6 +94,10 @@ func (s *MCPServer) handleCreateBookmark(ctx context.Context, req *mcpsdk.CallTo
 		Title:       args.Title,
 		Description: args.Description,
 		TagNames:    args.Tags,
+		Notes:       args.Notes,
+		Unread:      args.Unread,
+		Shared:      args.Shared,
+		IsArchived:  args.Archived,
 	}
 
 	bookmark, err := s.linkdingClient.CreateBookmark(ctx, createReq)
@@ -134,11 +144,13 @@ func (s *MCPServer) handleCreateBookmark(ctx context.Context, req *mcpsdk.CallTo
 
 func (s *MCPServer) handleGetTags(ctx context.Context, req *mcpsdk.CallToolRequest, args GetTagsArgs) (*mcpsdk.CallToolResult, any, error) {
 	limit := args.Limit
-	if limit == 0 {
+	if limit <= 0 {
 		limit = 50
 	}
 
-	tags, err := s.linkdingClient.GetTags(ctx, limit, 0)
+	offset := max(args.Offset, 0)
+
+	tags, err := s.linkdingClient.GetTags(ctx, limit, offset)
 	if err != nil {
 		return &mcpsdk.CallToolResult{
 			Content: []mcpsdk.Content{
@@ -150,17 +162,7 @@ func (s *MCPServer) handleGetTags(ctx context.Context, req *mcpsdk.CallToolReque
 		}, nil, nil
 	}
 
-	if len(tags.Results) == 0 {
-		return &mcpsdk.CallToolResult{
-			Content: []mcpsdk.Content{
-				&mcpsdk.TextContent{
-					Text: "No tags found",
-				},
-			},
-		}, nil, nil
-	}
-
-	result := fmt.Sprintf("Found %d tags:\n\n", len(tags.Results))
+	result := pageSummary("tags", offset, len(tags.Results), tags.Count, tags.Next != nil)
 	for _, tag := range tags.Results {
 		result += fmt.Sprintf("• %s (ID: %s)\n", tag.Name, strconv.Itoa(tag.ID))
 	}
@@ -172,6 +174,25 @@ func (s *MCPServer) handleGetTags(ctx context.Context, req *mcpsdk.CallToolReque
 			},
 		},
 	}, nil, nil
+}
+
+// pageSummary describes which part of the total result set a page covers, so that
+// the model knows whether there is more to fetch.
+func pageSummary(kind string, offset, shown, total int, hasMore bool) string {
+	if shown == 0 {
+		if total > 0 {
+			return fmt.Sprintf("No %s at offset %d (%d total)\n", kind, offset, total)
+		}
+
+		return fmt.Sprintf("No %s found\n", kind)
+	}
+
+	summary := fmt.Sprintf("Showing %s %d-%d of %d", kind, offset+1, offset+shown, total)
+	if hasMore {
+		summary += fmt.Sprintf(" (more available, use offset=%d for the next page)", offset+shown)
+	}
+
+	return summary + ":\n\n"
 }
 
 // NewMCP creates a new MCP server using the official MCP Go SDK
@@ -191,20 +212,24 @@ func NewMCP(linkdingURL, apiToken string) *MCPServer {
 	// Add search_bookmarks tool
 	mcpsdk.AddTool(mcpServer, &mcpsdk.Tool{
 		Name:        "search_bookmarks",
-		Description: "Search bookmarks in Linkding",
+		Annotations: readOnly,
+		Description: "Search bookmarks in Linkding. Results are paginated, use offset to get further pages.",
 	}, s.handleSearchBookmarks)
 
 	// Add create_bookmark tool
 	mcpsdk.AddTool(mcpServer, &mcpsdk.Tool{
 		Name:        "create_bookmark",
-		Description: "Create a new bookmark in Linkding",
+		Description: "Create a new bookmark in Linkding. If the URL is already bookmarked, the existing bookmark is updated instead, use check_url to find out beforehand.",
 	}, s.handleCreateBookmark)
 
 	// Add get_tags tool
 	mcpsdk.AddTool(mcpServer, &mcpsdk.Tool{
 		Name:        "get_tags",
-		Description: "Get all available tags from Linkding",
+		Annotations: readOnly,
+		Description: "Get tags from Linkding. Results are paginated, use offset to get further pages.",
 	}, s.handleGetTags)
+
+	s.addManagementTools(mcpServer)
 
 	s.mcpServer = mcpServer
 
