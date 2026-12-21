@@ -26,6 +26,7 @@ Search through your Linkding bookmarks.
 **Parameters:**
 - `query` (string, optional): Search phrase to filter bookmarks
 - `limit` (number, optional): Maximum results to return (default: 20)
+- `offset` (number, optional): Number of results to skip, for pagination (default: 0)
 
 ### `create_bookmark` 
 Create a new bookmark in Linkding.
@@ -41,6 +42,7 @@ Retrieve available tags from Linkding.
 
 **Parameters:**
 - `limit` (number, optional): Maximum number of tags to return (default: 50)
+- `offset` (number, optional): Number of tags to skip, for pagination (default: 0)
 
 ## Installation
 
