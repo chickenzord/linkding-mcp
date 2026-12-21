@@ -136,44 +136,7 @@ func (c *Client) makeRequest(ctx context.Context, method, endpoint string, body 
 //
 // Returns a BookmarkResponse containing the results and pagination information.
 func (c *Client) GetBookmarks(ctx context.Context, limit, offset int, query string) (*BookmarkResponse, error) {
-	endpoint := "/api/bookmarks/"
-	params := url.Values{}
-
-	if limit > 0 {
-		params.Set("limit", strconv.Itoa(limit))
-	}
-
-	if offset > 0 {
-		params.Set("offset", strconv.Itoa(offset))
-	}
-
-	if query != "" {
-		params.Set("q", query)
-	}
-
-	if len(params) > 0 {
-		endpoint += "?" + params.Encode()
-	}
-
-	resp, err := c.makeRequest(ctx, "GET", endpoint, nil)
-	if err != nil {
-		return nil, err
-	}
-
-	defer func() {
-		_ = resp.Body.Close()
-	}()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("API request failed with status %d", resp.StatusCode)
-	}
-
-	var bookmarkResponse BookmarkResponse
-	if err := json.NewDecoder(resp.Body).Decode(&bookmarkResponse); err != nil {
-		return nil, fmt.Errorf("failed to decode response: %w", err)
-	}
-
-	return &bookmarkResponse, nil
+	return c.ListBookmarks(ctx, ListBookmarksOptions{Query: query, Limit: limit, Offset: offset})
 }
 
 // CreateBookmark creates a new bookmark in Linkding.

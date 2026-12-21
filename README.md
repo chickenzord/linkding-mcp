@@ -13,7 +13,8 @@ A Model Context Protocol (MCP) server that provides seamless integration with [L
 
 - 🔍 **Search Bookmarks** - Find bookmarks by query with customizable limits
 - ➕ **Create Bookmarks** - Add new bookmarks with titles, descriptions, and tags
-- 🏷️ **Manage Tags** - Retrieve and work with your bookmark tags
+- ✏️ **Manage Bookmarks** - Look up, update, archive, and delete bookmarks
+- 🏷️ **Manage Tags** - List, create, and delete tags
 - 🚀 **Dual Mode Support** - Run via stdio (MCP standard) or HTTP server
 - 🐳 **Docker Ready** - Multi-stage Alpine-based container
 - 🔒 **Secure** - Runs as non-root user with minimal dependencies
@@ -27,6 +28,15 @@ Search through your Linkding bookmarks.
 - `query` (string, optional): Search phrase to filter bookmarks
 - `limit` (number, optional): Maximum results to return (default: 20)
 - `offset` (number, optional): Number of results to skip, for pagination (default: 0)
+- `archived` (boolean, optional): Search archived bookmarks instead of active ones
+- `bundle_id` (number, optional): Only return bookmarks matched by this bundle
+- `added_since` / `modified_since` (string, optional): ISO 8601 date, e.g. `2025-01-01T00:00:00Z`
+
+### `get_bookmark`
+Get a single bookmark by `id`.
+
+### `check_url`
+Check whether a `url` is already bookmarked. Also returns the title and description of the website and the tags that Linkding would add automatically.
 
 ### `create_bookmark` 
 Create a new bookmark in Linkding.
@@ -36,6 +46,25 @@ Create a new bookmark in Linkding.
 - `title` (string, optional): Title for the bookmark
 - `description` (string, optional): Description of the bookmark  
 - `tags` (array of strings, optional): Tags to associate with the bookmark
+- `notes` (string, optional): Personal notes
+- `unread`, `shared`, `archived` (boolean, optional): State of the new bookmark
+
+If the URL is already bookmarked, Linkding updates the existing bookmark.
+
+### `update_bookmark`
+Update a bookmark. Parameters that are not provided are left unchanged.
+
+**Parameters:**
+- `id` (number, required): ID of the bookmark
+- `url`, `title`, `description`, `notes` (string, optional): New values
+- `tags` (array of strings, optional): Replaces all existing tags, an empty list removes them
+- `unread`, `shared` (boolean, optional): New state
+
+### `archive_bookmark` / `unarchive_bookmark`
+Move a bookmark to the archive or back, by `id`.
+
+### `delete_bookmark`
+Permanently delete a bookmark by `id`.
 
 ### `get_tags`
 Retrieve available tags from Linkding.
@@ -43,6 +72,15 @@ Retrieve available tags from Linkding.
 **Parameters:**
 - `limit` (number, optional): Maximum number of tags to return (default: 50)
 - `offset` (number, optional): Number of tags to skip, for pagination (default: 0)
+
+### `create_tag`
+Create a tag with the given `name`.
+
+### `delete_tag`
+Permanently delete a tag by `id` and remove it from all bookmarks.
+
+### `get_bundles`
+Retrieve bundles (saved searches), to be used as `bundle_id` in `search_bookmarks`. Supports `limit` (default: 50) and `offset`.
 
 ## Installation
 
@@ -110,7 +148,7 @@ go build -o linkding-mcp ./cmd/linkding-mcp
 
 ### Securing HTTP mode
 
-The server uses your Linkding API token for every request. Without `MCP_AUTH_TOKEN`, anyone who can reach the HTTP port can read and create bookmarks.
+The server uses your Linkding API token for every request. Without `MCP_AUTH_TOKEN`, anyone who can reach the HTTP port can read, change, and delete bookmarks.
 
 - Set `MCP_AUTH_TOKEN` to a random value, e.g. from `openssl rand -hex 32`. Clients then have to send `Authorization: Bearer <token>`.
 - Use TLS (e.g. a reverse proxy) when the server is reachable over a network.

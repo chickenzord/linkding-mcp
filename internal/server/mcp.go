@@ -43,7 +43,15 @@ func (s *MCPServer) handleSearchBookmarks(ctx context.Context, req *mcpsdk.CallT
 
 	offset := max(args.Offset, 0)
 
-	bookmarks, err := s.linkdingClient.GetBookmarks(ctx, limit, offset, args.Query)
+	bookmarks, err := s.linkdingClient.ListBookmarks(ctx, linkding.ListBookmarksOptions{
+		Query:         args.Query,
+		Limit:         limit,
+		Offset:        offset,
+		Archived:      args.Archived,
+		BundleID:      args.BundleID,
+		AddedSince:    args.AddedSince,
+		ModifiedSince: args.ModifiedSince,
+	})
 	if err != nil {
 		return &mcpsdk.CallToolResult{
 			Content: []mcpsdk.Content{
@@ -57,17 +65,7 @@ func (s *MCPServer) handleSearchBookmarks(ctx context.Context, req *mcpsdk.CallT
 
 	result := pageSummary("bookmarks", offset, len(bookmarks.Results), bookmarks.Count, bookmarks.Next != nil)
 	for _, bookmark := range bookmarks.Results {
-		result += fmt.Sprintf("• **%s**\n  URL: %s\n", bookmark.Title, bookmark.URL)
-
-		if bookmark.Description != "" {
-			result += fmt.Sprintf("  Description: %s\n", bookmark.Description)
-		}
-
-		if len(bookmark.TagNames) > 0 {
-			result += fmt.Sprintf("  Tags: %v\n", bookmark.TagNames)
-		}
-
-		result += "\n"
+		result += formatBookmark(&bookmark) + "\n"
 	}
 
 	return &mcpsdk.CallToolResult{
@@ -96,6 +94,10 @@ func (s *MCPServer) handleCreateBookmark(ctx context.Context, req *mcpsdk.CallTo
 		Title:       args.Title,
 		Description: args.Description,
 		TagNames:    args.Tags,
+		Notes:       args.Notes,
+		Unread:      args.Unread,
+		Shared:      args.Shared,
+		IsArchived:  args.Archived,
 	}
 
 	bookmark, err := s.linkdingClient.CreateBookmark(ctx, createReq)
@@ -210,20 +212,24 @@ func NewMCP(linkdingURL, apiToken string) *MCPServer {
 	// Add search_bookmarks tool
 	mcpsdk.AddTool(mcpServer, &mcpsdk.Tool{
 		Name:        "search_bookmarks",
+		Annotations: readOnly,
 		Description: "Search bookmarks in Linkding. Results are paginated, use offset to get further pages.",
 	}, s.handleSearchBookmarks)
 
 	// Add create_bookmark tool
 	mcpsdk.AddTool(mcpServer, &mcpsdk.Tool{
 		Name:        "create_bookmark",
-		Description: "Create a new bookmark in Linkding",
+		Description: "Create a new bookmark in Linkding. If the URL is already bookmarked, the existing bookmark is updated instead, use check_url to find out beforehand.",
 	}, s.handleCreateBookmark)
 
 	// Add get_tags tool
 	mcpsdk.AddTool(mcpServer, &mcpsdk.Tool{
 		Name:        "get_tags",
+		Annotations: readOnly,
 		Description: "Get tags from Linkding. Results are paginated, use offset to get further pages.",
 	}, s.handleGetTags)
+
+	s.addManagementTools(mcpServer)
 
 	s.mcpServer = mcpServer
 

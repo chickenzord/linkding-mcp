@@ -78,10 +78,16 @@ func newFakeLinkding(t *testing.T) *httptest.Server {
 func connect(t *testing.T, apiToken string) *mcpsdk.ClientSession {
 	t.Helper()
 
+	return connectTo(t, newFakeLinkding(t).URL, apiToken)
+}
+
+func connectTo(t *testing.T, linkdingURL, apiToken string) *mcpsdk.ClientSession {
+	t.Helper()
+
 	ctx := context.Background()
 	clientTransport, serverTransport := mcpsdk.NewInMemoryTransports()
 
-	serverSession, err := NewMCP(newFakeLinkding(t).URL, apiToken).mcpServer.Connect(ctx, serverTransport, nil)
+	serverSession, err := NewMCP(linkdingURL, apiToken).mcpServer.Connect(ctx, serverTransport, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,8 +173,8 @@ func TestSchemaDescriptions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if len(tools.Tools) != 3 {
-		t.Errorf("got %d tools, want 3", len(tools.Tools))
+	if len(tools.Tools) != 12 {
+		t.Errorf("got %d tools, want 12", len(tools.Tools))
 	}
 
 	schema, err := json.Marshal(tools.Tools)
