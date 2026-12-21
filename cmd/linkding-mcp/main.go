@@ -15,6 +15,7 @@ func main() {
 	bindAddr := os.Getenv("BIND_ADDR")
 	linkdingURL := os.Getenv("LINKDING_URL")
 	apiToken := os.Getenv("LINKDING_API_TOKEN")
+	authToken := os.Getenv("MCP_AUTH_TOKEN")
 
 	if len(os.Args) < 2 {
 		fmt.Fprintf(os.Stderr, "Usage: %s <mode>\n", os.Args[0])
@@ -50,7 +51,11 @@ func main() {
 	case "http":
 		fmt.Printf("Starting Linkding-MCP HTTP server on %s\n", bindAddr)
 
-		if err := mcpServer.RunHTTP(ctx, bindAddr); err != nil {
+		if authToken == "" {
+			fmt.Fprintf(os.Stderr, "Warning: MCP_AUTH_TOKEN is not set, anyone who can reach %s can access your bookmarks\n", bindAddr)
+		}
+
+		if err := mcpServer.RunHTTP(ctx, bindAddr, authToken); err != nil {
 			fmt.Fprintf(os.Stderr, "Error running MCP server: %v\n", err)
 			os.Exit(1)
 		}

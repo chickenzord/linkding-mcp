@@ -26,6 +26,7 @@ Search through your Linkding bookmarks.
 **Parameters:**
 - `query` (string, optional): Search phrase to filter bookmarks
 - `limit` (number, optional): Maximum results to return (default: 20)
+- `offset` (number, optional): Number of results to skip, for pagination (default: 0)
 
 ### `create_bookmark` 
 Create a new bookmark in Linkding.
@@ -41,6 +42,7 @@ Retrieve available tags from Linkding.
 
 **Parameters:**
 - `limit` (number, optional): Maximum number of tags to return (default: 50)
+- `offset` (number, optional): Number of tags to skip, for pagination (default: 0)
 
 ## Installation
 
@@ -65,6 +67,7 @@ docker run --rm -i \
 docker run --rm -p 8080:8080 \
   -e LINKDING_URL="https://your-linkding.example.com" \
   -e LINKDING_API_TOKEN="your-api-token" \
+  -e MCP_AUTH_TOKEN="your-random-secret" \
   -e BIND_ADDR=":8080" \
   ghcr.io/chickenzord/linkding-mcp:latest http
 ```
@@ -103,6 +106,15 @@ go build -o linkding-mcp ./cmd/linkding-mcp
 - `LINKDING_URL` (required): Your Linkding instance URL
 - `LINKDING_API_TOKEN` (required): API token from your Linkding admin panel
 - `BIND_ADDR` (optional): HTTP server bind address (default: ":8080")
+- `MCP_AUTH_TOKEN` (optional, HTTP mode only): Bearer token that clients must send. Strongly recommended, see [Securing HTTP mode](#securing-http-mode)
+
+### Securing HTTP mode
+
+The server uses your Linkding API token for every request. Without `MCP_AUTH_TOKEN`, anyone who can reach the HTTP port can read and create bookmarks.
+
+- Set `MCP_AUTH_TOKEN` to a random value, e.g. from `openssl rand -hex 32`. Clients then have to send `Authorization: Bearer <token>`.
+- Use TLS (e.g. a reverse proxy) when the server is reachable over a network.
+- For local use, bind to `127.0.0.1:8080`. Requests arriving on a loopback address must then have a loopback `Host` header, so a reverse proxy on the same host has to rewrite it.
 
 ### Getting Your Linkding API Token
 
@@ -234,6 +246,7 @@ services:
     environment:
       - LINKDING_URL=https://your-linkding.example.com
       - LINKDING_API_TOKEN=your-api-token
+      - MCP_AUTH_TOKEN=your-random-secret
       - BIND_ADDR=:8080
     ports:
       - "8080:8080"
@@ -242,10 +255,7 @@ services:
 
 ## API Reference
 
-The HTTP mode exposes MCP endpoints at:
-- `POST /mcp/v1/initialize` - Initialize MCP session
-- `POST /mcp/v1/tools/list` - List available tools  
-- `POST /mcp/v1/tools/call` - Call a tool
+HTTP mode serves the MCP streamable HTTP transport. There is a single endpoint which answers on any path, e.g. `http://localhost:8080/`. The MCP method (`initialize`, `tools/list`, `tools/call`, ...) is part of the JSON-RPC request body, not of the URL.
 
 See the [MCP specification](https://spec.modelcontextprotocol.io/) for detailed API documentation.
 
@@ -258,14 +268,6 @@ See the [MCP specification](https://spec.modelcontextprotocol.io/) for detailed 
 **Connection Error**: Ensure your `LINKDING_URL` is accessible and includes the protocol (https://).
 
 **Permission Denied**: If running Docker, ensure the container can access your Linkding instance (check firewalls/networks).
-
-### Debug Mode
-
-Set `LINKDING_DEBUG=true` for verbose logging:
-
-```bash
-LINKDING_DEBUG=true linkding-mcp stdio
-```
 
 ### Logs
 
