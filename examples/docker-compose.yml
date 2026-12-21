@@ -5,6 +5,7 @@ services:
     environment:
       - LINKDING_URL=https://your-linkding.example.com
       - LINKDING_API_TOKEN=your-api-token
+      - MCP_AUTH_TOKEN=your-random-secret
       - BIND_ADDR=:8080
     ports:
       - "8080:8080"

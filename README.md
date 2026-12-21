@@ -65,6 +65,7 @@ docker run --rm -i \
 docker run --rm -p 8080:8080 \
   -e LINKDING_URL="https://your-linkding.example.com" \
   -e LINKDING_API_TOKEN="your-api-token" \
+  -e MCP_AUTH_TOKEN="your-random-secret" \
   -e BIND_ADDR=":8080" \
   ghcr.io/chickenzord/linkding-mcp:latest http
 ```
@@ -103,6 +104,15 @@ go build -o linkding-mcp ./cmd/linkding-mcp
 - `LINKDING_URL` (required): Your Linkding instance URL
 - `LINKDING_API_TOKEN` (required): API token from your Linkding admin panel
 - `BIND_ADDR` (optional): HTTP server bind address (default: ":8080")
+- `MCP_AUTH_TOKEN` (optional, HTTP mode only): Bearer token that clients must send. Strongly recommended, see [Securing HTTP mode](#securing-http-mode)
+
+### Securing HTTP mode
+
+The server uses your Linkding API token for every request. Without `MCP_AUTH_TOKEN`, anyone who can reach the HTTP port can read and create bookmarks.
+
+- Set `MCP_AUTH_TOKEN` to a random value, e.g. from `openssl rand -hex 32`. Clients then have to send `Authorization: Bearer <token>`.
+- Use TLS (e.g. a reverse proxy) when the server is reachable over a network.
+- For local use, bind to `127.0.0.1:8080`. Requests arriving on a loopback address must then have a loopback `Host` header, so a reverse proxy on the same host has to rewrite it.
 
 ### Getting Your Linkding API Token
 
@@ -234,6 +244,7 @@ services:
     environment:
       - LINKDING_URL=https://your-linkding.example.com
       - LINKDING_API_TOKEN=your-api-token
+      - MCP_AUTH_TOKEN=your-random-secret
       - BIND_ADDR=:8080
     ports:
       - "8080:8080"

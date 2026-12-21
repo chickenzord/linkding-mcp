@@ -17,12 +17,18 @@ type MCPServer struct {
 	mcpServer      *mcpsdk.Server
 }
 
-func (s *MCPServer) RunHTTP(ctx context.Context, bindAddress string) error {
-	httpHandler := mcpsdk.NewStreamableHTTPHandler(func(r *http.Request) *mcpsdk.Server {
+// RunHTTP serves MCP over streamable HTTP. If authToken is not empty, clients
+// must send it as a bearer token.
+func (s *MCPServer) RunHTTP(ctx context.Context, bindAddress, authToken string) error {
+	return http.ListenAndServe(bindAddress, s.httpHandler(authToken))
+}
+
+func (s *MCPServer) httpHandler(authToken string) http.Handler {
+	mcpHandler := mcpsdk.NewStreamableHTTPHandler(func(r *http.Request) *mcpsdk.Server {
 		return s.mcpServer
 	}, nil)
 
-	return http.ListenAndServe(bindAddress, httpHandler)
+	return requireBearerToken(authToken, mcpHandler)
 }
 
 func (s *MCPServer) RunStdio(ctx context.Context) error {
