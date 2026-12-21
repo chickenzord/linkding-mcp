@@ -255,10 +255,7 @@ services:
 
 ## API Reference
 
-The HTTP mode exposes MCP endpoints at:
-- `POST /mcp/v1/initialize` - Initialize MCP session
-- `POST /mcp/v1/tools/list` - List available tools  
-- `POST /mcp/v1/tools/call` - Call a tool
+HTTP mode serves the MCP streamable HTTP transport. There is a single endpoint which answers on any path, e.g. `http://localhost:8080/`. The MCP method (`initialize`, `tools/list`, `tools/call`, ...) is part of the JSON-RPC request body, not of the URL.
 
 See the [MCP specification](https://spec.modelcontextprotocol.io/) for detailed API documentation.
 
@@ -271,14 +268,6 @@ See the [MCP specification](https://spec.modelcontextprotocol.io/) for detailed 
 **Connection Error**: Ensure your `LINKDING_URL` is accessible and includes the protocol (https://).
 
 **Permission Denied**: If running Docker, ensure the container can access your Linkding instance (check firewalls/networks).
-
-### Debug Mode
-
-Set `LINKDING_DEBUG=true` for verbose logging:
-
-```bash
-LINKDING_DEBUG=true linkding-mcp stdio
-```
 
 ### Logs
 
